@@ -45,5 +45,5 @@ export function usePedidos() {
     return pedido;
   }, [user?.id, refrescar]);
 
-  return { comprar, misCompras, misVentas, cargando, error, refrescar };
+  return { comprar, misCompras, misVentas, cargando, error, refrescar, marcarEnvio:async(id)=>{await pedidosService.marcarEnvio(id);await refrescar();}, confirmarRecepcion:async(id)=>{await pedidosService.confirmarRecepcion(id);await refrescar();} };
 }

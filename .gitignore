@@ -29,3 +29,19 @@ yarn-error.*
 /android
 .idea/
 .vscode/
+
+# Archivos privados y temporales
+.env
+.env.*
+!.env.example
+*.bak
+*.p12
+*.jks
+*.keystore
+*.apk
+*.idsig
+node_modules/
+.expo/
+android/
+ios/
+evidencias_final/

@@ -16,7 +16,9 @@ function validar({ correo, password }) {
 }
 
 export default function LoginScreen({ navigation, route }) {
-  const { signIn } = useAuth();
+  const { signIn,solicitarRecuperacion } = useAuth();
+  const [avisoReset,setAvisoReset]=useState('');
+  const recuperar=async()=>{if(!esCorreoValido(correo)){setErrorEnvio('Ingresa tu correo válido antes de recuperar la contraseña.');return;}setEnviando(true);try{await solicitarRecuperacion(correo);setAvisoReset('Si la cuenta existe, revisa tu correo y abre el enlace desde el APK de Marketbook.');}catch(e){setErrorEnvio(mensajeErrorAuth(e));}finally{setEnviando(false);}};
   const styles = useEstilos(crearEstilos);
   const [correo, setCorreo] = useState('');
   const [password, setPassword] = useState('');
@@ -103,6 +105,8 @@ export default function LoginScreen({ navigation, route }) {
             editable={!enviando}
           />
 
+          {avisoReset?<Aviso tono="info" mensaje={avisoReset}/>:null}
+          <Button titulo="Olvidé mi contraseña" variante="texto" deshabilitado={enviando} onPress={recuperar}/>
           <Button titulo="Iniciar sesión" onPress={iniciarSesion} cargando={enviando} estilo={styles.boton} />
           <Button
             titulo="¿No tienes una cuenta? Regístrate"

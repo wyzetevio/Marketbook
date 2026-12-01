@@ -5,6 +5,7 @@ import {
   ScrollView,
   Pressable,
   ActivityIndicator,
+  Image,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -15,6 +16,7 @@ import {
   useCarrito,
 } from "../../hooks";
 
+import GaleriaFotos from "../../components/GaleriaFotos";
 import { Header, Badge } from "../../components";
 
 import { useAppTheme, useEstilos } from "../../theme";
@@ -218,17 +220,7 @@ export default function PublicationDetailScreen({ navigation, route }) {
         contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        {/* PORTADA PROVISIONAL */}
-        <View style={styles.portadaContenedor}>
-          <View style={styles.portada}>
-            <Ionicons name="book" size={70} color={t.colors.textoTenue} />
-
-            <Text style={styles.portadaTitulo} numberOfLines={3}>
-              {libro.titulo}
-            </Text>
-          </View>
-        </View>
-
+        <GaleriaFotos portada={libro.portada} fotos={libro.fotos} titulo={libro.titulo}/>
         {/* INFORMACIÓN PRINCIPAL */}
         <Text style={styles.titulo}>{libro.titulo}</Text>
 
@@ -455,6 +447,15 @@ const crearEstilos = (t) => ({
     justifyContent: "center",
     padding: t.spacing.md,
     gap: t.spacing.md,
+    overflow: "hidden",
+  },
+
+  portadaImagen: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
 
   portadaTitulo: {

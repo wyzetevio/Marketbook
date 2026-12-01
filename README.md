@@ -1,3 +1,7 @@
+# Marketbook — proyecto final SDK 58
+
+**Versión local revisada 01/12/2026.** Consultar [guía de cierre](docs/PROYECTO_FINAL.md) y [registro de pruebas](docs/registro_pruebas_final.csv). Se conserva a continuación la documentación histórica del APF2; sus pendientes no describen automáticamente esta versión.
+
 # 📚 Marketbook — Marketplace de Libros
 
 > **Compra. Vende. Encuentra tu próxima lectura.**
@@ -1342,3 +1346,6 @@ El README describe el alcance y el estado general del proyecto; no debe utilizar
 **Prueba punta a punta desde la app:** ⏳ Pendiente  
 **Evidencias finales:** ⏳ Pendiente  
 **Sustentación:** ⏳ Pendiente
+
+## Actualización de cierre 1.1 (01/12/2026)
+Se amplían los requisitos originales con recuperación de contraseña, foto de perfil, múltiples fotografías, filtros de precio, direcciones privadas, métodos de pago simulados y envío/recepción simulados. **Antes de ejecutar la versión 1.1, aplica la migración aditiva `supabase/migrations/20261201_cierre_final.sql`**. Instrucciones y límites de validación: [docs/CIERRE_V11.md](docs/CIERRE_V11.md). Los apartados de avances anteriores son históricos.

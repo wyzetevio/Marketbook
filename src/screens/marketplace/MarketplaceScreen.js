@@ -1,3 +1,4 @@
+import { filtrarPrecio, errorRango } from "../../utils/finalFeatures";
 import React, { useState, useMemo } from "react";
 import {
   View,
@@ -8,6 +9,8 @@ import {
   Pressable,
   ActivityIndicator,
   Keyboard,
+  Platform,
+  useWindowDimensions,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -43,10 +46,16 @@ export default function MarketplaceScreen({ navigation }) {
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
 
+  const { width } = useWindowDimensions();
+  const ancho = Platform.OS === "web" ? Math.min(width, 430) : width;
+  const columnas = ancho < 350 ? 1 : ancho >= 720 ? 3 : 2;
   // Estados de búsqueda y filtros
   const [busqueda, setBusqueda] = useState("");
   const [categoria, setCategoria] = useState("");
   const [condicion, setCondicion] = useState("Todos");
+  const [minimo,setMinimo]=useState("");
+  const [maximo,setMaximo]=useState("");
+  const rangoError=errorRango(minimo,maximo);
 
   // Evita pulsaciones repetidas al agregar
   const [agregandoId, setAgregandoId] = useState(null);
@@ -65,9 +74,9 @@ export default function MarketplaceScreen({ navigation }) {
   // Filtrar por condición
   const libros = useMemo(() => {
     return (publicaciones || []).filter((libro) => {
-      return condicion === "Todos" || libro.estado_libro === condicion;
+      return (condicion === "Todos" || libro.estado_libro === condicion) && !rangoError && filtrarPrecio(libro,minimo,maximo);
     });
-  }, [publicaciones, condicion]);
+  }, [publicaciones, condicion,minimo,maximo,rangoError]);
 
   // Abrir detalle del libro
   const abrirDetalle = (libro) => {
@@ -99,7 +108,7 @@ export default function MarketplaceScreen({ navigation }) {
 
   // Renderizar tarjeta
   const renderLibro = ({ item }) => (
-    <View style={styles.columna}>
+    <View style={[styles.columna, { width: columnas === 1 ? "100%" : columnas === 3 ? "31%" : "48%" }]}>
       <BookCard
         variante="grid"
         libro={item}
@@ -190,6 +199,12 @@ export default function MarketplaceScreen({ navigation }) {
         ))}
       </ScrollView>
 
+      <View style={{flexDirection:'row',gap:8,marginHorizontal:16,marginBottom:8}}>
+        <TextInput accessibilityLabel="Precio mínimo" placeholder="S/ mín." placeholderTextColor={t.colors.textoTenue} keyboardType="decimal-pad" value={minimo} onChangeText={setMinimo} style={[styles.inputBuscar,{borderWidth:1,borderColor:t.colors.borde,borderRadius:8,padding:8}]}/>
+        <TextInput accessibilityLabel="Precio máximo" placeholder="S/ máx." placeholderTextColor={t.colors.textoTenue} keyboardType="decimal-pad" value={maximo} onChangeText={setMaximo} style={[styles.inputBuscar,{borderWidth:1,borderColor:t.colors.borde,borderRadius:8,padding:8}]}/>
+        <Pressable accessibilityRole="button" onPress={()=>{setMinimo('');setMaximo('');}}><Text style={{color:t.colors.acento,padding:8}}>Limpiar</Text></Pressable>
+      </View>
+      {rangoError ? <Text style={{color:t.colors.peligro,marginHorizontal:16}}>{rangoError}</Text>:null}
       {/* BOTÓN PUBLICAR LIBRO */}
       <Pressable
         style={styles.botonPublicar}
@@ -213,15 +228,17 @@ export default function MarketplaceScreen({ navigation }) {
       </View>
 
       {/* ESTADO DE ERROR */}
-      {error ? (
+      {error && !libros.length ? (
         <View style={styles.centro}>
           <Ionicons
-            name="alert-circle-outline"
+            name="cloud-offline-outline"
             size={44}
             color={t.colors.textoTenue}
           />
 
+          <Text style={[styles.mensaje,{fontWeight:"700"}]}>No pudimos actualizar el catálogo</Text>
           <Text style={styles.mensaje}>{String(error)}</Text>
+          <Text style={styles.subMensaje}>Comprueba tu conexión y vuelve a intentarlo.</Text>
 
           <Pressable style={styles.botonReintentar} onPress={refrescar}>
             <Text style={styles.textoReintentar}>Reintentar</Text>
@@ -231,10 +248,16 @@ export default function MarketplaceScreen({ navigation }) {
         /* LISTADO DE LIBROS */
         <FlatList
           style={styles.flatList}
+          ListHeaderComponent={error ? <View style={{padding:12,backgroundColor:t.colors.avisoSuave,borderRadius:10,marginBottom:10,gap:6}}><Text style={{color:t.colors.aviso,fontWeight:"600"}}>Catálogo sin actualizar</Text><Text style={{color:t.colors.textoSecundario,fontSize:12}}>{error} Los datos mostrados pueden haber cambiado.</Text><Pressable accessibilityRole="button" onPress={refrescar}><Text style={{color:t.colors.acento,fontWeight:"700",paddingVertical:6}}>Reintentar</Text></Pressable></View> : null}
           data={libros}
           keyExtractor={(item) => String(item.id)}
-          numColumns={2}
-          columnWrapperStyle={styles.fila}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          key={columnas}
+          numColumns={columnas}
+          columnWrapperStyle={columnas > 1 ? styles.fila : undefined}
           contentContainerStyle={styles.lista}
           renderItem={renderLibro}
           keyboardShouldPersistTaps="handled"

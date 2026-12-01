@@ -1,10 +1,15 @@
+import {useDirecciones} from "../../hooks/useDirecciones";
+import {METODOS} from "../../utils/finalFeatures";
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useCarrito, usePedidos } from '../../hooks';
+import { useAuth, useCarrito, usePedidos } from '../../hooks';
 import { useAppTheme, useEstilos } from '../../theme';
 import { Aviso, BookCard, Button, ErrorView, Header, Input, LoadingView } from '../../components';
 import { formatearPrecio } from '../../utils/formato';
+import { obtenerDireccionActual } from '../../services/ubicacionService';
+import { notificacionCompra } from '../../services/notificacionesService';
+import { logger } from '../../utils/logger';
 
 const MIN_DIRECCION = 5;
 const MAX_DIRECCION = 250;
@@ -36,10 +41,18 @@ export default function CheckoutScreen({ navigation }) {
     comprobarDisponibilidad,
   } = useCarrito();
   const { comprar } = usePedidos();
+  const { user } = useAuth();
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
 
   const [direccion, setDireccion] = useState('');
+  const [metodoPago,setMetodoPago]=useState('simulado');
+  const {lista:direcciones,error:errorDirecciones,guardar:guardarDireccion,quitar:quitarDireccion}=useDirecciones();
+  const [avisoDireccion,setAvisoDireccion]=useState('');
+  const [guardandoDireccion,setGuardandoDireccion]=useState(false);
+  const gestionarDireccion=async(id)=>{if(guardandoDireccion)return;setGuardandoDireccion(true);try{if(id){await quitarDireccion(id);setAvisoDireccion('Dirección eliminada.');}else{const e=validarDireccion(direccion);if(e)throw Error(e);await guardarDireccion(direccion);setAvisoDireccion('Dirección guardada.');}}catch(e){setAvisoDireccion(e.message);}finally{setGuardandoDireccion(false);}};
+  const [obteniendoUbicacion, setObteniendoUbicacion] = useState(false);
+  const [estadoUbicacion, setEstadoUbicacion] = useState('');
   const [intentoComprar, setIntentoComprar] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [errorCompra, setErrorCompra] = useState('');
@@ -70,6 +83,31 @@ export default function CheckoutScreen({ navigation }) {
   const cambiarDireccion = (valor) => {
     setDireccion(valor);
     setErrorCompra('');
+  };
+
+  const usarUbicacion = async () => {
+    if (obteniendoUbicacion || procesando || compraConfirmada.current) return;
+    setObteniendoUbicacion(true);
+    setEstadoUbicacion('');
+    try {
+      const { latitude, longitude, direccion: sugerida } = await obtenerDireccionActual();
+      if (!montado.current) return;
+      if (sugerida) {
+        setDireccion(sugerida.slice(0, MAX_DIRECCION));
+        setEstadoUbicacion('Dirección aproximada obtenida. Revisa y completa número, piso o referencia antes de comprar.');
+      } else {
+        setEstadoUbicacion(`GPS disponible (${latitude.toFixed(4)}, ${longitude.toFixed(4)}), pero no se encontró una dirección. Escríbela manualmente.`);
+      }
+    } catch (error) {
+      if (!montado.current) return;
+      setEstadoUbicacion(error.message || 'No se pudo determinar tu ubicación.');
+      if (error.permisoBloqueado && Platform.OS !== 'web') {
+        Alert.alert('Ubicación desactivada', 'Puedes habilitarla desde los ajustes o escribir tu dirección.', [
+          { text: 'Continuar manualmente', style: 'cancel' },
+          { text: 'Abrir Ajustes', onPress: () => Linking.openSettings().catch(() => {}) },
+        ]);
+      }
+    } finally { if (montado.current) setObteniendoUbicacion(false); }
   };
 
   const confirmarCompra = async () => {
@@ -137,11 +175,12 @@ export default function CheckoutScreen({ navigation }) {
 
     setProcesando(true);
     try {
-      const pedido = await comprar(ids, { direccion: direccion.trim(), metodoPago: 'simulado' });
+      const pedido = await comprar(ids, { direccion: direccion.trim(), metodoPago });
 
       // Desde este punto el servidor confirmó la operación. Este bloqueo nunca se
       // libera en esta instancia, aunque falle el vaciado o falte registrar la ruta.
       compraConfirmada.current = true;
+      notificacionCompra(user?.id).catch((error) => logger.warn('aviso_compra', error));
       if (montado.current) setPedidoConfirmado(pedido);
 
       let avisoSincronizacion = '';
@@ -243,6 +282,17 @@ export default function CheckoutScreen({ navigation }) {
           ))}
 
           <Text style={styles.tituloSeccion}>Entrega</Text>
+          <Pressable
+            onPress={usarUbicacion}
+            disabled={obteniendoUbicacion || procesando || compraConfirmada.current}
+            accessibilityRole="button"
+            style={styles.botonUbicacion}
+          >
+            <Ionicons name="location-outline" size={20} color={t.colors.acento} />
+            <Text style={styles.textoUbicacion}>{obteniendoUbicacion ? 'Buscando ubicación...' : 'Usar mi ubicación actual (GPS)'}</Text>
+          </Pressable>
+          {estadoUbicacion ? <Aviso mensaje={estadoUbicacion} tono="info" /> : null}
+
           <Input
             label="Dirección de entrega"
             placeholder="Av. Ejemplo 123, distrito"
@@ -255,20 +305,17 @@ export default function CheckoutScreen({ navigation }) {
             autoCapitalize="sentences"
             autoComplete="street-address"
             textContentType="fullStreetAddress"
-            editable={!procesando && !compraConfirmada.current}
+            editable={!obteniendoUbicacion && !procesando && !compraConfirmada.current}
           />
 
-          <Text style={styles.tituloSeccion}>Método de pago</Text>
-          <View style={styles.metodoPago}>
-            <View style={styles.iconoPago}>
-              <Ionicons name="card-outline" size={22} color={t.colors.acento} />
-            </View>
-            <View style={styles.metodoInfo}>
-              <Text style={styles.metodoTitulo}>Pago simulado</Text>
-              <Text style={styles.metodoDetalle}>No se realizará ningún cargo real.</Text>
-            </View>
-            <Ionicons name="checkmark-circle" size={22} color={t.colors.exito} />
-          </View>
+          {direcciones.map(d=><View key={String(d.id)} style={{flexDirection:'row',gap:8,alignItems:'center',marginBottom:8}}><Pressable style={{flex:1}} accessibilityRole="button" disabled={procesando} onPress={()=>cambiarDireccion(d.direccion)}><Text style={{color:t.colors.texto}}>{d.direccion}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Eliminar dirección guardada" disabled={procesando||guardandoDireccion} onPress={()=>gestionarDireccion(d.id)}><Text style={{color:t.colors.peligro}}>Quitar</Text></Pressable></View>)}
+          <Button titulo="Guardar dirección para futuras compras" variante="contorno" cargando={guardandoDireccion} deshabilitado={procesando||obteniendoUbicacion} onPress={()=>gestionarDireccion(null)}/>
+          {(avisoDireccion||errorDirecciones)?<Aviso tono="info" mensaje={avisoDireccion||errorDirecciones}/>:null}
+          <Text style={styles.tituloSeccion}>Método de pago (todos simulados)</Text>
+          {METODOS.map(([id,nombre])=><Pressable key={id} style={styles.metodoPago} accessibilityRole="radio" accessibilityState={{checked:metodoPago===id}} disabled={procesando||!!pedidoConfirmado} onPress={()=>setMetodoPago(id)}>
+            <View style={styles.metodoInfo}><Text style={styles.metodoTitulo}>{nombre}</Text><Text style={styles.metodoDetalle}>Sin cargo real.</Text></View>
+            <Ionicons name={metodoPago===id?'checkmark-circle':'ellipse-outline'} size={22} color={t.colors.acento}/>
+          </Pressable>)}
 
           <View style={styles.totalFinal}>
             <Text style={styles.totalFinalEtiqueta}>Total a pagar</Text>
@@ -280,7 +327,7 @@ export default function CheckoutScreen({ navigation }) {
             icono={pedidoConfirmado ? 'checkmark-circle-outline' : 'lock-closed-outline'}
             onPress={confirmarCompra}
             cargando={procesando}
-            deshabilitado={!!pedidoConfirmado || cantidad === 0}
+            deshabilitado={!!pedidoConfirmado || cantidad === 0 || obteniendoUbicacion}
             accessibilityLabel="Confirmar compra con pago simulado"
           />
           <Text style={styles.nota}>Al confirmar, los libros quedarán marcados como vendidos.</Text>
@@ -341,6 +388,12 @@ const crearEstilos = (t) => ({
   },
   totalFinalEtiqueta: { ...t.typography.subtitulo, color: t.colors.texto },
   totalFinalPrecio: { ...t.typography.titulo, color: t.colors.acento },
+  botonUbicacion: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    padding: 12, borderRadius: t.radius.md, marginBottom: t.spacing.md,
+    backgroundColor: t.colors.superficieAlt,
+  },
+  textoUbicacion: { ...t.typography.cuerpo, color: t.colors.texto },
   nota: {
     ...t.typography.pequeno,
     color: t.colors.textoSecundario,

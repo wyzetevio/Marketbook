@@ -1,0 +1,10 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const load=import('data:text/javascript;base64,'+fs.readFileSync(require('node:path').join(__dirname,'../src/utils/actualizaciones.js')).toString('base64'));
+const url='https://github.com/wyzetevio/Marketbook/releases/download/v1.4.0/Marketbook.apk';
+const release={tag_name:'v1.4.0',draft:false,prerelease:false,assets:[{name:'Marketbook.apk',state:'uploaded',browser_download_url:url}]};
+test('versiones: compara numeros y no cadenas',async()=>{const m=await load;assert.equal(m.compararVersiones('1.10.0','1.9.0'),1);assert.equal(m.compararVersiones('v1.3.0','1.3.0'),0);});
+test('actualizacion solo desde release estable del repositorio',async()=>{const m=await load;assert.equal(m.evaluarRelease(release,'1.3.0').url,url);assert.equal(m.evaluarRelease(release,'1.4.0').tipo,'actual');assert.throws(()=>m.evaluarRelease({...release,prerelease:true},'1.3.0'));});
+test('rechaza APK de host externo o sin publicar',async()=>{const m=await load;assert.throws(()=>m.evaluarRelease({...release,assets:[{name:'Marketbook.apk',state:'uploaded',browser_download_url:'https://example.org/Marketbook.apk'}]},'1.3.0'));});
+test('consulta 404 distingue falta de release; 403 no es version actual',async()=>{const m=await load;assert.equal((await m.consultarRelease('1.3.0',async()=>({status:404}))).tipo,'sin_publicar');await assert.rejects(m.consultarRelease('1.3.0',async()=>({status:403,ok:false})));});

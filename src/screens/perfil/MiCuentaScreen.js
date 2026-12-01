@@ -1,5 +1,7 @@
+import * as ImagePicker from "expo-image-picker";
+import { useImagenPortada } from "../../hooks";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { usePerfil } from '../../hooks';
 import { useEstilos } from '../../theme';
 import { Aviso, Button, ErrorView, Header, Input, LoadingView } from '../../components';
@@ -16,6 +18,14 @@ function validarNombre(nombre) {
 export default function MiCuentaScreen({ navigation }) {
   const { perfil, cargando, error, actualizar, refrescar } = usePerfil();
   const styles = useEstilos(crearEstilos);
+  const { subirImagen } = useImagenPortada();
+  const [foto,setFoto]=useState(undefined);
+  const [asset,setAsset]=useState(null);
+  const [eligiendo,setEligiendo]=useState(false);
+  const elegir=async(camara)=>{
+    if(guardando||eligiendo)return;setEligiendo(true);setErrorGuardar('');
+    try { const p=camara?await ImagePicker.requestCameraPermissionsAsync():await ImagePicker.requestMediaLibraryPermissionsAsync(); if(!p.granted)throw Error('Permiso denegado. Revisa los ajustes.'); const r=camara?await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.8}):await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.8}); if(!r.canceled&&r.assets?.length){setAsset(r.assets[0]);setFoto(undefined);}}catch(e){setErrorGuardar(e.message);}finally{setEligiendo(false);}
+  };
   const [nombre, setNombre] = useState('');
   const [inicializado, setInicializado] = useState(false);
   const [intentoGuardar, setIntentoGuardar] = useState(false);
@@ -38,7 +48,7 @@ export default function MiCuentaScreen({ navigation }) {
   }, [perfil, inicializado]);
 
   const errorNombre = useMemo(() => (intentoGuardar ? validarNombre(nombre) : ''), [intentoGuardar, nombre]);
-  const sinCambios = nombre.trim() === (perfil?.nombre ?? '').trim();
+  const sinCambios = nombre.trim() === (perfil?.nombre ?? '').trim() && !asset && foto===undefined;
 
   const cambiarNombre = (valor) => {
     setNombre(valor);
@@ -49,16 +59,17 @@ export default function MiCuentaScreen({ navigation }) {
 
   const guardar = async () => {
     setIntentoGuardar(true);
-    if (validarNombre(nombre) || sinCambios || guardando) return;
+    if (validarNombre(nombre) || sinCambios || guardando || eligiendo) return;
     setGuardando(true);
     setErrorGuardar('');
     setExito('');
     try {
-      const nuevo = await actualizar({ nombre });
+      const url = asset ? await subirImagen(asset) : foto;
+      const nuevo = await actualizar({ nombre, foto_perfil:url });
       if (!montado.current) return;
       setNombre(nuevo?.nombre ?? nombre.trim());
       setIntentoGuardar(false);
-      setExito('Tu nombre se actualizó correctamente.');
+      setAsset(null);setFoto(undefined);setExito('Tu perfil se actualizó correctamente.');
     } catch (e) {
       if (montado.current) setErrorGuardar(e.message);
     } finally {
@@ -95,6 +106,11 @@ export default function MiCuentaScreen({ navigation }) {
           {error ? <Aviso mensaje={`No se pudieron actualizar tus datos: ${error}`} /> : null}
           {errorGuardar ? <Aviso mensaje={errorGuardar} /> : <Aviso tono="exito" mensaje={exito} />}
 
+          {(asset?.uri || (foto===undefined?perfil.foto_perfil:foto)) ? <Image source={{uri:asset?.uri || (foto===undefined?perfil.foto_perfil:foto)}} style={{width:96,height:96,borderRadius:48,alignSelf:'center'}} accessibilityLabel="Foto de perfil"/>:null}
+          <Aviso tono="info" mensaje="La foto de perfil es pública. Evita incluir información privada."/>
+          <Button titulo="Tomar foto de perfil" variante="contorno" deshabilitado={guardando||eligiendo} onPress={()=>elegir(true)}/>
+          <Button titulo="Elegir foto de perfil" variante="contorno" deshabilitado={guardando||eligiendo} onPress={()=>elegir(false)}/>
+          <Button titulo="Quitar foto" variante="texto" deshabilitado={guardando||eligiendo} onPress={()=>{setAsset(null);setFoto(null);}}/>
           <Input
             label="Nombre"
             placeholder="Tu nombre"
@@ -120,7 +136,7 @@ export default function MiCuentaScreen({ navigation }) {
             titulo="Guardar cambios"
             onPress={guardar}
             cargando={guardando}
-            deshabilitado={sinCambios}
+            deshabilitado={sinCambios||eligiendo}
             estilo={styles.boton}
           />
         </ScrollView>

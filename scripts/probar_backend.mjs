@@ -282,6 +282,44 @@ async function main() {
     return { ok: r.status === 200 && !filas(r).some((v) => v.pedido_id === pedido?.id), detalle: `HTTP ${r.status}` };
   });
 
+  // Cierre v1.1: exclusivamente registros creados por esta ejecución.
+  if (process.env.MARKETBOOK_FINAL === '1' || process.env.MARKETBOOK_AVISOS === '1') {
+    let dirId, detalleId;
+    const dir = `Dirección ficticia QA ${Date.now()}`;
+    await prueba('Final','Guardar dirección de prueba de B', async()=>{
+      const r=await rest('POST','/direcciones',B.token,{usuario_id:B.id,direccion:dir});dirId=filas(r)[0]?.id;
+      return {ok:!!dirId,detalle:`HTTP ${r.status}`};
+    });
+    if(dirId){
+      await prueba('Final','A no puede leer dirección de B',async()=>{const r=await rest('GET',`/direcciones?id=eq.${dirId}`,A.token);return {ok:r.status===200&&filas(r).length===0,detalle:`HTTP ${r.status}`};});
+      await prueba('Final','B elimina su dirección de prueba',async()=>{const r=await rest('DELETE',`/direcciones?id=eq.${dirId}`,B.token);return {ok:filas(r).length===1,detalle:`HTTP ${r.status}`};});
+    }
+    await prueba('Final','Columna de fotos adicionales disponible',async()=>{const r=await rest('GET',`/publicaciones?select=id,fotos&id=eq.${L2.id}`,A.token);return {ok:r.status===200&&Array.isArray(filas(r)[0]?.fotos),detalle:`HTTP ${r.status}`};});
+    if(pedido?.id){
+      await prueba('Final','Venta nueva visible al vendedor',async()=>{const r=await rest('POST','/rpc/marketbook_mis_ventas_final',A.token,{});detalleId=filas(r).find(v=>String(v.pedido_id)===String(pedido.id))?.id;return {ok:!!detalleId,detalle:`HTTP ${r.status}`};});
+      if(detalleId){
+        await prueba('Final','Comprador no puede marcar envío de vendedor',async()=>{const r=await rest('POST','/rpc/marketbook_marcar_envio',B.token,{p_detalle:detalleId});return {ok:r.status>=400,detalle:`HTTP ${r.status}`};});
+        await prueba('Final','Vendedor marca envío de su venta',async()=>{const r=await rest('POST','/rpc/marketbook_marcar_envio',A.token,{p_detalle:detalleId});const q=await rest('GET',`/pedidos?select=estado&id=eq.${pedido.id}`,B.token);return {ok:r.status<300&&filas(q)[0]?.estado==='enviado',detalle:`HTTP ${r.status}`};});
+        await prueba('Final','Vendedor no confirma recepción del comprador',async()=>{const r=await rest('POST','/rpc/marketbook_confirmar_recepcion',A.token,{p_pedido:pedido.id});return {ok:r.status>=400,detalle:`HTTP ${r.status}`};});
+        await prueba('Final','Comprador confirma recepción de su pedido',async()=>{const r=await rest('POST','/rpc/marketbook_confirmar_recepcion',B.token,{p_pedido:pedido.id});const q=await rest('GET',`/pedidos?select=estado&id=eq.${pedido.id}`,B.token);return {ok:r.status<300&&filas(q)[0]?.estado==='entregado',detalle:`HTTP ${r.status}`};});
+      }
+    }
+  }
+
+  // V1.2: eventos persistentes, no prueba entrega push.
+  if (process.env.MARKETBOOK_AVISOS === '1') {
+    const ruta = `/avisos_pedido?select=id,usuario_id,pedido_id,tipo,leido&pedido_id=eq.${pedido?.id}`;
+    let avisoB, avisoA;
+    await prueba('Avisos','Comprador recibe compra y envío',async()=>{const q=await rest('GET',ruta,B.token);const rows=filas(q);avisoB=rows.find(x=>x.tipo==='enviado')?.id;return {ok:q.status===200&&rows.every(x=>x.usuario_id===B.id)&&rows.map(x=>x.tipo).sort().join(',')==='compra,enviado',detalle:`HTTP ${q.status} / eventos ${rows.length}`};});
+    await prueba('Avisos','Vendedor recibe venta y recepción',async()=>{const q=await rest('GET',ruta,A.token);const rows=filas(q);avisoA=rows.find(x=>x.tipo==='venta')?.id;return {ok:q.status===200&&rows.every(x=>x.usuario_id===A.id)&&rows.map(x=>x.tipo).sort().join(',')==='entregado,venta',detalle:`HTTP ${q.status} / eventos ${rows.length}`};});
+    await prueba('Avisos','Comprador no puede leer aviso del vendedor',async()=>{const q=await rest('GET',`/avisos_pedido?id=eq.${avisoA}`,B.token);return {ok:!!avisoA&&q.status===200&&!filas(q).length,detalle:`HTTP ${q.status}`};});
+    await prueba('Avisos','Vendedor no puede marcar aviso del comprador',async()=>{const q=await rest('PATCH',`/avisos_pedido?id=eq.${avisoB}`,A.token,{leido:true});return {ok:!!avisoB&&rechazada(q),detalle:`HTTP ${q.status}`};});
+    await prueba('Avisos','Comprador puede marcar su aviso como leído',async()=>{const q=await rest('PATCH',`/avisos_pedido?id=eq.${avisoB}`,B.token,{leido:true});return {ok:!!avisoB&&q.status<300&&filas(q)[0]?.leido===true,detalle:`HTTP ${q.status}`};});
+    await prueba('Avisos','Cliente no puede falsificar un aviso',async()=>{const q=await rest('PATCH',`/avisos_pedido?id=eq.${avisoB}`,B.token,{titulo:'Falso'});return {ok:!!avisoB&&q.status>=400,detalle:`HTTP ${q.status}`};});
+    await prueba('Avisos','Cliente no puede crear avisos arbitrarios',async()=>{const q=await rest('POST','/avisos_pedido',B.token,{usuario_id:A.id,pedido_id:pedido?.id,tipo:'venta',titulo:'Falso',mensaje:'Falso'});return {ok:q.status>=400,detalle:`HTTP ${q.status}`};});
+    await prueba('Avisos','Visitante no puede leer avisos',async()=>{const q=await rest('GET',ruta,undefined);return {ok:q.status>=400||(q.status===200&&!filas(q).length),detalle:`HTTP ${q.status}`};});
+  }
+
   // --- eliminar ---
   console.log('\n— 7. Venta: eliminar —');
   await prueba('Venta', 'DELETE: A elimina su libro 2 (no vendido)', async () => {

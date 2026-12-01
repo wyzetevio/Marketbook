@@ -6,6 +6,8 @@ import { apiRequest } from './apiClient';
 const SELECT_COMPRAS = 'id,fecha,total,estado,direccion_envio,metodo_pago,detalle_pedido(publicacion_id,titulo,autor,precio,vendedor_id)';
 
 export const pedidosService = {
+ marcarEnvio:(id)=>apiRequest('/rpc/marketbook_marcar_envio',{method:'POST',body:{p_detalle:Number(id)}}),
+ confirmarRecepcion:(id)=>apiRequest('/rpc/marketbook_confirmar_recepcion',{method:'POST',body:{p_pedido:Number(id)}}),
   // POST /rpc/crear_pedido -> devuelve el pedido creado
   async crear(ids, { direccion, metodoPago = 'simulado' } = {}) {
     if (!Array.isArray(ids) || ids.length === 0) throw new Error('Tu carrito está vacío.');
@@ -30,7 +32,7 @@ export const pedidosService = {
 
   // POST /rpc/mis_ventas: lo que yo vendí
   async listarVentas() {
-    const filas = await apiRequest('/rpc/mis_ventas', { method: 'POST', body: {} });
+    const filas = await apiRequest('/rpc/marketbook_mis_ventas_final', { method: 'POST', body: {} });
     return (filas || []).map((v) => ({ ...v, precio: Number(v.precio) }));
   },
 };

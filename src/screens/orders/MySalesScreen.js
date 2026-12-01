@@ -1,13 +1,15 @@
-import React from 'react';
+import React, {useState} from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePedidos } from '../../hooks';
 import { useAppTheme, useEstilos } from '../../theme';
-import { Aviso, EmptyState, ErrorView, Header, LoadingView } from '../../components';
+import { Button, Aviso, EmptyState, ErrorView, Header, LoadingView } from '../../components';
 import { formatearPrecio } from '../../utils/formato';
-import { DatoPedido, EstadoPedidoBadge, formatearFechaPedido } from './components/OrderMeta';
+import { DatoPedido, EstadoPedidoBadge, SeguimientoPedido, formatearFechaPedido } from './components/OrderMeta';
 
-function VentaCard({ venta }) {
+function VentaCard({ venta, marcarEnvio }) {
+  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState('');
+  const operar=async()=>{if(ocupado)return;setOcupado(true);try{await marcarEnvio(venta.id);setMensaje('Estado actualizado.');}catch(e){setMensaje(e.message);}finally{setOcupado(false);}};
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
   const fecha = formatearFechaPedido(venta.fecha);
@@ -37,12 +39,16 @@ function VentaCard({ venta }) {
       <DatoPedido icono="calendar-outline" etiqueta="Fecha" valor={fecha} />
       <DatoPedido icono="person-outline" etiqueta="Comprador" valor={venta.comprador_nombre} />
       <DatoPedido icono="location-outline" etiqueta="Dirección de entrega" valor={venta.direccion_envio} multilinea />
+      <SeguimientoPedido estado={venta.estado} enviado={venta.enviado} vendedor/>
+      {venta.estado==='pagado' && !venta.enviado ? <Button titulo="Marcar envío simulado" variante="contorno" cargando={ocupado} onPress={operar}/>:null}
+      {venta.enviado && venta.estado==='pagado'?<Aviso tono="info" mensaje="Tu envío está confirmado. Faltan otros libros del pedido."/>:null}
+      {mensaje?<Aviso tono="info" mensaje={mensaje}/>:null}
     </View>
   );
 }
 
 export default function MySalesScreen({ navigation }) {
-  const { misVentas, cargando, error, refrescar } = usePedidos();
+  const { misVentas, cargando, error, refrescar, marcarEnvio } = usePedidos();
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
   const ventas = Array.isArray(misVentas) ? misVentas : [];
@@ -71,7 +77,7 @@ export default function MySalesScreen({ navigation }) {
       <FlatList
         data={ventas}
         keyExtractor={(venta, indice) => String(venta.id ?? `${venta.pedido_id ?? 'venta'}-${indice}`)}
-        renderItem={({ item }) => <VentaCard venta={item} />}
+        renderItem={({ item }) => <VentaCard venta={item} marcarEnvio={marcarEnvio} />}
         contentContainerStyle={[styles.lista, ventas.length === 0 && styles.listaVacia]}
         showsVerticalScrollIndicator={false}
         refreshControl={(

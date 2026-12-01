@@ -1,10 +1,12 @@
+import ActualizacionCard from '../../components/ActualizacionCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, usePerfil, useTema } from '../../hooks';
 import { useAppTheme, useEstilos } from '../../theme';
 import { Button, Header, HojaConfirmacion, LoadingView } from '../../components';
 import { iniciales } from '../../utils/formato';
+import { desactivarNotificaciones } from '../../services/notificacionesService';
 
 // Fila de la lista de opciones: icono, texto y, a la derecha, una flecha o un control (Switch).
 function Fila({ icono, titulo, onPress, derecha, deshabilitado = false, peligro = false, ultima = false }) {
@@ -28,7 +30,7 @@ function Fila({ icono, titulo, onPress, derecha, deshabilitado = false, peligro 
 }
 
 export default function PerfilScreen({ navigation }) {
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const { perfil, cargando, error, refrescar } = usePerfil();
   const { esOscuro, alternarModo } = useTema();
   const t = useAppTheme();
@@ -62,6 +64,10 @@ export default function PerfilScreen({ navigation }) {
     setSaliendo(true);
     setErrorSalir('');
     try {
+      if (user?.id) {
+        try { await desactivarNotificaciones(user.id); }
+        catch (error) { console.warn('No se pudo limpiar el token remoto:', error.message); }
+      }
       await signOut();
       // No se navega a mano: AppNavigator detecta que ya no hay sesión y muestra el Login.
     } catch (e) {
@@ -94,7 +100,7 @@ export default function PerfilScreen({ navigation }) {
         {perfil ? (
           <View style={styles.encabezado}>
             <View style={styles.avatar} accessibilityLabel={`Avatar de ${nombre || perfil.correo}`}>
-              <Text style={styles.avatarTexto}>{iniciales(nombre, perfil.correo)}</Text>
+              {perfil.foto_perfil ? <Image source={{uri:perfil.foto_perfil}} style={{width:64,height:64,borderRadius:32}}/> : <Text style={styles.avatarTexto}>{iniciales(nombre, perfil.correo)}</Text>}
             </View>
             <View style={styles.datos}>
               {/* Estado vacío: el perfil existe pero todavía no tiene nombre */}
@@ -125,6 +131,8 @@ export default function PerfilScreen({ navigation }) {
           <Fila icono="person-outline" titulo="Mi cuenta" onPress={() => navigation.navigate('MiCuenta')} deshabilitado={!perfil} />
           <Fila icono="bag-handle-outline" titulo="Mis compras" onPress={() => navigation.navigate('MisCompras')} />
           <Fila icono="pricetag-outline" titulo="Mis ventas" onPress={() => navigation.navigate('MisVentas')} />
+          <Fila icono="speedometer-outline" titulo="Sensores" onPress={() => navigation.navigate('Sensores')} />
+          <Fila icono="notifications-outline" titulo="Notificaciones" onPress={() => navigation.navigate('Notificaciones')} />
           {/* Solo el Switch alterna el modo: si la fila también fuera pulsable, en web el clic contaría dos veces */}
           <Fila
             icono={esOscuro ? 'moon' : 'moon-outline'}
@@ -145,6 +153,7 @@ export default function PerfilScreen({ navigation }) {
         <View style={styles.seccion}>
           <Fila icono="log-out-outline" titulo="Cerrar sesión" onPress={abrirConfirmacion} peligro ultima />
         </View>
+        <ActualizacionCard />
       </ScrollView>
 
       <HojaConfirmacion

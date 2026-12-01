@@ -1,4 +1,5 @@
 import { supabase, supabaseKey, supabaseUrl } from './supabase/client';
+import { logger } from '../utils/logger';
 
 // Cliente único para la Data REST API de Supabase (PostgREST).
 // Centraliza: token de la sesión, tiempo máximo de espera, errores de red,
@@ -53,7 +54,9 @@ export async function apiRequest(path, { method = 'GET', query = '', body } = {}
   const controller = new AbortController();
   const temporizador = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
+  const inicio = Date.now();
   let response;
+  let raw;
   try {
     response = await fetch(`${BASE}${path}${query}`, {
       method,
@@ -67,6 +70,7 @@ export async function apiRequest(path, { method = 'GET', query = '', body } = {}
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
     });
+    raw = await response.text();
   } catch (e) {
     if (e?.name === 'AbortError') {
       throw new ApiError('El servidor tardó demasiado en responder. Inténtalo de nuevo.');
@@ -76,7 +80,7 @@ export async function apiRequest(path, { method = 'GET', query = '', body } = {}
     clearTimeout(temporizador);
   }
 
-  const raw = await response.text();
+  logger.info('api', `${method} ${path} ${response.status} (${Date.now() - inicio}ms)`);
   let data = null;
   if (raw) {
     try { data = JSON.parse(raw); }

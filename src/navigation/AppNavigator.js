@@ -9,10 +9,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth, useCarrito, useTema } from "../hooks";
 import { getNavigationTheme, useAppTheme, useEstilos } from "../theme";
 import { SplashView } from "../components";
+import RecuperarScreen from "../screens/auth/RecuperarScreen";
 import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
 import PerfilScreen from "../screens/perfil/PerfilScreen";
 import MiCuentaScreen from "../screens/perfil/MiCuentaScreen";
+import SensoresScreen from "../screens/perfil/SensoresScreen";
+import NotificacionesScreen from "../screens/perfil/NotificacionesScreen";
 import CartScreen from "../screens/cart/CartScreen";
 import CheckoutScreen from "../screens/checkout/CheckoutScreen";
 import OrderSuccessScreen from "../screens/checkout/OrderSuccessScreen";
@@ -98,7 +101,7 @@ function MarcoWeb({ children }) {
 }
 
 export default function AppNavigator() {
-  const { session, loading } = useAuth();
+  const { session, loading, recuperando } = useAuth();
   const { cargando: cargandoTema } = useTema();
   const t = useAppTheme();
   const temaNavegacion = useMemo(() => getNavigationTheme(t), [t]);
@@ -116,11 +119,13 @@ export default function AppNavigator() {
         ) : (
           <NavigationContainer theme={temaNavegacion}>
             <Stack.Navigator screenOptions={{ headerShown: false }}>
-              {session ? (
+              {recuperando ? <Stack.Screen name="Recuperar" component={RecuperarScreen} /> : session ? (
                 <>
                   <Stack.Screen name="Principal" component={TabsPrincipales} />
                   {/* Bloque A: Perfil → "Mi cuenta" (editar nombre) */}
                   <Stack.Screen name="MiCuenta" component={MiCuentaScreen} />
+                  <Stack.Screen name="Sensores" component={SensoresScreen} />
+                  <Stack.Screen name="Notificaciones" component={NotificacionesScreen} />
                   {/* Bloque C (Jesús): reemplazar los placeholders por Mis compras / Mis ventas (se abren desde Perfil) */}
                   {/* BLOQUE B - DETALLE DEL LIBRO */}
                   <Stack.Screen

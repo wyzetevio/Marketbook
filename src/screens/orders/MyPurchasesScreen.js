@@ -1,17 +1,19 @@
-import React from 'react';
+import React, {useState} from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { usePedidos } from '../../hooks';
 import { useAppTheme, useEstilos } from '../../theme';
-import { Aviso, BookCard, EmptyState, ErrorView, Header, LoadingView } from '../../components';
+import { Button, Aviso, BookCard, EmptyState, ErrorView, Header, LoadingView } from '../../components';
 import { formatearPrecio } from '../../utils/formato';
 import {
   DatoPedido,
-  EstadoPedidoBadge,
+  EstadoPedidoBadge, SeguimientoPedido,
   etiquetaMetodoPago,
   formatearFechaPedido,
 } from './components/OrderMeta';
 
-function PedidoCard({ pedido }) {
+function PedidoCard({ pedido, confirmarRecepcion }) {
+  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState('');
+  const operar=async()=>{if(ocupado)return;setOcupado(true);try{await confirmarRecepcion(pedido.id);setMensaje('Estado actualizado.');}catch(e){setMensaje(e.message);}finally{setOcupado(false);}};
   const styles = useEstilos(crearEstilos);
   const items = Array.isArray(pedido.items) ? pedido.items : [];
   const fecha = formatearFechaPedido(pedido.fecha);
@@ -51,12 +53,15 @@ function PedidoCard({ pedido }) {
       )) : (
         <Text style={styles.sinDetalle}>El pedido no incluye detalle de libros.</Text>
       )}
+      <SeguimientoPedido estado={pedido.estado}/>
+      {pedido.estado==='enviado' ? <Button titulo="Confirmar recepción simulada" variante="contorno" cargando={ocupado} onPress={operar}/>:null}
+      {mensaje?<Aviso tono="info" mensaje={mensaje}/>:null}
     </View>
   );
 }
 
 export default function MyPurchasesScreen({ navigation }) {
-  const { misCompras, cargando, error, refrescar } = usePedidos();
+  const { misCompras, cargando, error, refrescar, confirmarRecepcion } = usePedidos();
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
   const compras = Array.isArray(misCompras) ? misCompras : [];
@@ -85,7 +90,7 @@ export default function MyPurchasesScreen({ navigation }) {
       <FlatList
         data={compras}
         keyExtractor={(pedido, indice) => String(pedido.id ?? `pedido-${indice}`)}
-        renderItem={({ item }) => <PedidoCard pedido={item} />}
+        renderItem={({ item }) => <PedidoCard pedido={item} confirmarRecepcion={confirmarRecepcion} />}
         contentContainerStyle={[styles.lista, compras.length === 0 && styles.listaVacia]}
         showsVerticalScrollIndicator={false}
         refreshControl={(

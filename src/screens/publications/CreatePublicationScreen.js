@@ -8,15 +8,23 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Image,
+  Alert,
+  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { notificacionLibroPublicado } from "../../services/notificacionesService";
 
 import {
+  useAuth,
   usePublicacion,
   usePublicacionesActions,
   usePublicaciones,
+  useImagenPortada,
 } from "../../hooks";
 
+import EditorFotos from "../../components/EditorFotos";
 import { Header } from "../../components";
 import { useAppTheme, useEstilos } from "../../theme";
 import { showMessage } from "../../utils/dialogs";
@@ -33,6 +41,15 @@ const CATEGORIAS_BASE = [
   "Tecnología",
   "Otros",
 ];
+
+// Formatos aceptados para la portada (validación previa antes de subir).
+const TIPOS_IMAGEN_OK = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 
 function Campo({
   etiqueta,
@@ -69,6 +86,7 @@ function Campo({
 }
 
 export default function CreatePublicationScreen({ navigation, route }) {
+  const { user } = useAuth();
   const t = useAppTheme();
   const styles = useEstilos(crearEstilos);
 
@@ -86,6 +104,8 @@ export default function CreatePublicationScreen({ navigation, route }) {
 
   const { crear, actualizar } = usePublicacionesActions();
 
+  const { subirImagen, eliminarImagen } = useImagenPortada();
+
   const { categorias } = usePublicaciones({ modo: "activas" });
 
   const [titulo, setTitulo] = useState("");
@@ -99,6 +119,15 @@ export default function CreatePublicationScreen({ navigation, route }) {
   const [categoriasAbiertas, setCategoriasAbiertas] = useState(false);
   const [formularioInicializado, setFormularioInicializado] = useState(false);
 
+  // Portada: imagen nueva (local, aún sin subir) y URL pública actual (al editar).
+  const [imagenSeleccionada, setImagenSeleccionada] = useState(null);
+  const [imagenExistente, setImagenExistente] = useState(null);
+  const [imagenEliminada, setImagenEliminada] = useState(false);
+  const [extras,setExtras]=useState([]);
+  const [eligiendoExtra,setEligiendoExtra]=useState(false);
+  const [eligiendoPortada,setEligiendoPortada]=useState(false);
+  const agregarExtra=async(camara)=>{if(guardando||eligiendoExtra||extras.length>=4)return;setEligiendoExtra(true);try{const p=camara?await ImagePicker.requestCameraPermissionsAsync():await ImagePicker.requestMediaLibraryPermissionsAsync();if(!p.granted)throw Error('Permiso denegado.');const opciones={mediaTypes:['images'],quality:0.8};const r=camara?await ImagePicker.launchCameraAsync(opciones):await ImagePicker.launchImageLibraryAsync(opciones);if(!r.canceled&&r.assets?.length){const asset=r.assets[0];if(!TIPOS_IMAGEN_OK.has((asset.mimeType||'image/jpeg').toLowerCase()))throw Error('Formato de imagen no permitido.');setExtras(prev=>[...prev,asset].slice(0,4));}}catch(e){showMessage('Fotografías',e.message);}finally{setEligiendoExtra(false);}};
+
   // Cargar los datos del libro al editar
   useEffect(() => {
     if (!editando || !libro || formularioInicializado) return;
@@ -110,9 +139,80 @@ export default function CreatePublicationScreen({ navigation, route }) {
     setPrecio(String(libro.precio ?? ""));
     setEstado(libro.estado_libro || "Bueno");
     setDescripcion(libro.descripcion || "");
+    setImagenExistente(libro.portada || null);
+    setExtras((Array.isArray(libro.fotos)?libro.fotos:[]).filter(x=>typeof x==='string'&&x!==libro.portada).slice(0,4).map(uri=>({uri,remota:true})));
 
     setFormularioInicializado(true);
   }, [editando, libro, formularioInicializado]);
+
+  // --- Imagen de portada: permisos, selección y vista previa ---
+  const abrirAjustes = () => {
+    Linking.openSettings().catch(() => {});
+  };
+
+  const seleccionarImagen = async (fuente) => {
+    if (guardando||eligiendoExtra||eligiendoPortada) return;
+    setEligiendoPortada(true);
+    try {
+      const permiso = fuente === 'camara'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permiso.granted) {
+        manejarPermisoDenegado(fuente === 'camara' ? 'cámara' : 'galería', permiso.canAskAgain);
+        return;
+      }
+      const opciones = { mediaTypes: ['images'], quality: 0.8, allowsEditing: false };
+      const resultado = fuente === 'camara'
+        ? await ImagePicker.launchCameraAsync(opciones)
+        : await ImagePicker.launchImageLibraryAsync(opciones);
+      if (resultado.canceled || !resultado.assets?.length) return;
+      const asset = resultado.assets[0];
+      const mime = (asset.mimeType || 'image/jpeg').toLowerCase();
+      if (!TIPOS_IMAGEN_OK.has(mime)) {
+        showMessage('Formato no permitido', 'Usa una imagen JPG, PNG o WebP.');
+        return;
+      }
+      setImagenSeleccionada({ ...asset, mimeType: mime });
+      setImagenEliminada(false);
+    } catch (error) {
+      showMessage('No se pudo acceder a la imagen', error?.message || 'Revisa los permisos e inténtalo de nuevo.');
+    } finally { setEligiendoPortada(false); }
+  };
+
+  const manejarPermisoDenegado = (que, canAskAgain = true) => {
+    const esCamara = que === "cámara";
+    const alternativa = esCamara ? "galeria" : "camara";
+    const textoAlternativa = esCamara ? "Usar galería" : "Usar cámara";
+
+    if (Platform.OS === "web") {
+      const acepto = window.confirm(
+        esCamara
+          ? "No se pudo acceder a la cámara. ¿Quieres elegir una imagen de la galería?"
+          : "No se pudo acceder a la galería. ¿Quieres tomar una foto con la cámara?",
+      );
+      if (acepto) seleccionarImagen(alternativa);
+      return;
+    }
+
+    Alert.alert(
+      "Permiso denegado",
+      esCamara
+        ? "Marketbook no puede acceder a la cámara. Puedes habilitar el permiso en Ajustes o elegir una imagen de la galería."
+        : "Marketbook no puede acceder a la galería. Puedes habilitar el permiso en Ajustes o tomar una foto con la cámara.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        ...(!canAskAgain ? [{ text: "Abrir Ajustes", onPress: abrirAjustes }] : []),
+        { text: textoAlternativa, onPress: () => seleccionarImagen(alternativa) },
+      ],
+    );
+  };
+
+  const quitarImagen = () => {
+    setImagenSeleccionada(null);
+    setImagenEliminada(true);
+  };
+
+  const uriVistaPrevia = imagenSeleccionada?.uri ?? (!imagenEliminada ? imagenExistente : null);
 
   const listaCategorias = Array.from(
     new Set([
@@ -123,7 +223,7 @@ export default function CreatePublicationScreen({ navigation, route }) {
   );
 
   const guardar = async () => {
-    if (guardando) return;
+    if (guardando||eligiendoExtra||eligiendoPortada) return;
 
     const tituloLimpio = titulo.trim();
     const autorLimpio = autor.trim();
@@ -167,23 +267,52 @@ export default function CreatePublicationScreen({ navigation, route }) {
       );
     }
 
-    const datos = {
-      titulo: tituloLimpio,
-      autor: autorLimpio,
-      categoria: categoriaLimpia,
-      isbn: isbnLimpio || null,
-      precio: valor,
-      estado_libro: estado,
-      descripcion: descripcionLimpia,
-    };
+    // Portada: se sube ANTES de tocar la base de datos. La imagen anterior solo
+    // se borra después de confirmar que la nueva y el PATCH/POST funcionaron.
+    let urlSubida = null;
+    let subioNuevo = false;
 
     try {
       setGuardando(true);
+
+      if (imagenSeleccionada) {
+        urlSubida = await subirImagen(imagenSeleccionada);
+        subioNuevo = true;
+      }
+
+      const portada = imagenSeleccionada
+        ? urlSubida
+        : editando && !imagenEliminada
+          ? imagenExistente
+          : null;
+
+      const fotos = [];
+      for(const extra of extras) fotos.push(extra.remota ? extra.uri : await subirImagen(extra));
+      const datos = {
+        titulo: tituloLimpio,
+        autor: autorLimpio,
+        categoria: categoriaLimpia,
+        isbn: isbnLimpio || null,
+        precio: valor,
+        estado_libro: estado,
+        descripcion: descripcionLimpia,
+        portada: portada || fotos[0] || null,
+        fotos: portada ? fotos : fotos.slice(1),
+      };
 
       if (editando) {
         await actualizar(publicacionId, datos);
       } else {
         await crear(datos);
+      }
+
+      // Guardado correcto: recién ahora limpiamos la portada anterior.
+      if (editando && imagenExistente && (imagenSeleccionada || imagenEliminada) && !fotos.includes(imagenExistente)) {
+        await eliminarImagen(imagenExistente);
+      }
+
+      if (!editando) {
+        notificacionLibroPublicado(tituloLimpio, user?.id).catch(() => {});
       }
 
       showMessage(
@@ -194,6 +323,8 @@ export default function CreatePublicationScreen({ navigation, route }) {
         () => navigation.goBack(),
       );
     } catch (e) {
+      // Si se subió una imagen nueva pero falló el guardado, se elimina el archivo huérfano.
+      // No borrar archivos tras un error de red: la escritura podría haberse confirmado en el servidor.
       showMessage(
         "No se pudo guardar",
         e.message || "Ocurrió un error inesperado.",
@@ -276,37 +407,7 @@ export default function CreatePublicationScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* FOTOGRAFÍAS */}
-          <Text style={styles.etiquetaSeccion}>FOTOGRAFÍAS DEL EJEMPLAR</Text>
-
-          <View style={styles.fotosFila}>
-            <View style={styles.fotoPlaceholder}>
-              <Ionicons
-                name="camera-outline"
-                size={24}
-                color={t.colors.textoTenue}
-              />
-              <Text style={styles.fotoTexto}>Tomar foto</Text>
-            </View>
-
-            <View style={styles.fotoPlaceholder}>
-              <Ionicons
-                name="images-outline"
-                size={24}
-                color={t.colors.textoTenue}
-              />
-              <Text style={styles.fotoTexto}>Galería</Text>
-            </View>
-
-            <View style={styles.fotoPlaceholder}>
-              <Ionicons name="add" size={24} color={t.colors.textoTenue} />
-            </View>
-          </View>
-
-          <Text style={styles.nota}>
-            Las fotografías estarán disponibles en una próxima actualización.
-          </Text>
-
+          <EditorFotos portada={uriVistaPrevia} extras={extras} seleccionar={seleccionarImagen} quitar={quitarImagen} agregarExtra={agregarExtra} quitarExtra={i=>setExtras(prev=>prev.filter((_,j)=>j!==i))} ocupado={guardando||eligiendoExtra||eligiendoPortada}/>
           {/* TÍTULO */}
           <Campo
             etiqueta="TÍTULO"
@@ -518,6 +619,44 @@ const crearEstilos = (t) => ({
     color: t.colors.textoTenue,
     fontSize: 11,
     marginBottom: t.spacing.lg,
+  },
+
+  previaContenedor: {
+    alignItems: "center",
+    marginBottom: t.spacing.lg,
+  },
+
+  previaImagen: {
+    width: 160,
+    height: 220,
+    borderRadius: t.radius.sm,
+    backgroundColor: t.colors.superficieAlt,
+  },
+
+  previaAcciones: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: t.spacing.sm,
+    marginTop: t.spacing.md,
+  },
+
+  botonFoto: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: t.spacing.xs,
+    paddingHorizontal: t.spacing.md,
+    paddingVertical: t.spacing.sm,
+    borderRadius: t.radius.pill,
+    borderWidth: 1,
+    borderColor: t.colors.borde,
+    backgroundColor: t.colors.superficie,
+  },
+
+  botonFotoTexto: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: t.colors.texto,
   },
 
   grupoCampo: {
