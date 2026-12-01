@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme, useEstilos } from '../theme';
 import { formatearPrecio } from '../utils/formato';
@@ -50,7 +50,7 @@ export default function BookCard({
   const styles = useEstilos(crearEstilos);
   if (!libro) return null;
 
-  const { titulo, autor, precio, categoria, estado_libro, estado_publicacion, vendedor_nombre } = libro;
+  const { titulo, autor, precio, categoria, estado_libro, estado_publicacion, vendedor_nombre, portada } = libro;
   const estado = mostrarEstado ? ESTADO_PUBLICACION[estado_publicacion] : null;
   const badges = (
     <View style={styles.badges}>
@@ -82,7 +82,11 @@ export default function BookCard({
     const contenidoGrid = (
       <>
         <View style={styles.portadaGrid}>
-          <Ionicons name="book" size={40} color={t.colors.textoTenue} />
+          {portada ? (
+            <Image source={{ uri: portada }} style={styles.imagenPortada} resizeMode="cover" />
+          ) : (
+            <Ionicons name="book" size={40} color={t.colors.textoTenue} />
+          )}
         </View>
 
         <Text style={styles.titulo} numberOfLines={1}>
@@ -161,7 +165,11 @@ export default function BookCard({
             ]}
           >
             <View style={styles.portadaLista}>
-              <Ionicons name="book" size={26} color={t.colors.textoTenue} />
+              {portada ? (
+                <Image source={{ uri: portada }} style={styles.imagenPortada} resizeMode="cover" />
+              ) : (
+                <Ionicons name="book" size={26} color={t.colors.textoTenue} />
+              )}
             </View>
 
             <View style={styles.info}>
@@ -182,7 +190,11 @@ export default function BookCard({
         ) : (
           <>
             <View style={styles.portadaLista}>
-              <Ionicons name="book" size={26} color={t.colors.textoTenue} />
+              {portada ? (
+                <Image source={{ uri: portada }} style={styles.imagenPortada} resizeMode="cover" />
+              ) : (
+                <Ionicons name="book" size={26} color={t.colors.textoTenue} />
+              )}
             </View>
 
             <View style={styles.info}>
@@ -235,6 +247,7 @@ const crearEstilos = (t) => ({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: t.spacing.md,
+    overflow: 'hidden',
   },
   info: {
     flex: 1,
@@ -265,6 +278,11 @@ const crearEstilos = (t) => ({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: t.spacing.sm,
+    overflow: 'hidden',
+  },
+  imagenPortada: {
+    width: '100%',
+    height: '100%',
   },
   filaPrecio: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.xs },
   botonAgregar: {

@@ -32,9 +32,9 @@ export function usePerfil() {
 
   useFocusEffect(useCallback(() => { cargar(); }, [cargar]));
 
-  const actualizar = useCallback(async ({ nombre }) => {
+  const actualizar = useCallback(async ({ nombre, foto_perfil }) => {
     if (!user) throw new Error('Debes iniciar sesión.');
-    const nuevo = await perfilService.actualizar(user.id, { nombre });
+    const nuevo = await perfilService.actualizar(user.id, { nombre, foto_perfil });
     setDatos((anterior) => ({ ...anterior, ...nuevo }));
     return nuevo;
   }, [user?.id]);

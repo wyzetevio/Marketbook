@@ -2,7 +2,7 @@ import { apiRequest } from './apiClient';
 
 // CRUD de publicaciones sobre la Data REST API de Supabase.
 const RECURSO = '/publicaciones';
-const CAMPOS = 'id,vendedor_id,titulo,autor,categoria,isbn,estado_libro,precio,descripcion,estado_publicacion,fecha_publicacion';
+const CAMPOS = 'id,vendedor_id,titulo,autor,categoria,isbn,estado_libro,precio,descripcion,portada,fotos,estado_publicacion,fecha_publicacion';
 const SELECT_ESCRITURA = `select=${encodeURIComponent(CAMPOS)}`;
 // En lecturas se trae también el nombre del vendedor (relación publicaciones -> usuarios).
 const SELECT_LECTURA = `select=${encodeURIComponent(`${CAMPOS},vendedor:usuarios(nombre)`)}`;

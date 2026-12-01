@@ -1,27 +1,58 @@
 {
-  "expo": {
-    "name": "MarketplaceLibros",
-    "slug": "MarketplaceLibros",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": [
-      "expo-font"
-    ]
-  }
+    "expo":  {
+                 "name":  "Marketbook",
+                 "slug":  "MarketplaceLibros",
+                 "version":  "1.3.0",
+                 "orientation":  "portrait",
+                 "icon":  "./assets/icon.png",
+                 "userInterfaceStyle":  "light",
+                 "ios":  {
+                             "supportsTablet":  true,
+                             "bundleIdentifier":  "com.marketbook.utp"
+                         },
+                 "android":  {
+                                 "adaptiveIcon":  {
+                                                      "backgroundColor":  "#E6F4FE",
+                                                      "foregroundImage":  "./assets/android-icon-foreground.png",
+                                                      "backgroundImage":  "./assets/android-icon-background.png",
+                                                      "monochromeImage":  "./assets/android-icon-monochrome.png"
+                                                  },
+                                 "package":  "com.marketbook.utp",
+                                 "versionCode":  4,
+                                 "blockedPermissions":  [
+                                                            "android.permission.RECORD_AUDIO"
+                                                        ]
+                             },
+                 "web":  {
+                             "favicon":  "./assets/favicon.png"
+                         },
+                 "plugins":  [
+                                 "expo-font",
+                                 [
+                                     "expo-image-picker",
+                                     {
+                                         "photosPermission":  "Marketbook accede a tus fotos para elegir la portada del libro.",
+                                         "cameraPermission":  "Marketbook usa la cámara para fotografiar la portada del libro.",
+                                         "microphonePermission":  false
+                                     }
+                                 ],
+                                 [
+                                     "expo-location",
+                                     {
+                                         "locationWhenInUsePermission":  "Marketbook usa tu ubicación solo cuando solicitas ayuda para completar la dirección de entrega.",
+                                         "isAndroidBackgroundLocationEnabled":  false,
+                                         "isIosBackgroundLocationEnabled":  false
+                                     }
+                                 ],
+                                 [
+                                     "expo-sensors",
+                                     {
+                                         "motionPermission":  "Marketbook usa el sensor de movimiento para demostrar el acelerómetro."
+                                     }
+                                 ],
+                                 "expo-notifications",
+                                 "expo-status-bar"
+                             ],
+                 "scheme":  "marketbook-utp"
+             }
 }

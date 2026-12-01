@@ -120,6 +120,7 @@ export function CarritoProvider({ children }) {
           id: libro.id,
           titulo: libro.titulo,
           autor: libro.autor,
+          portada: libro.portada ?? null,
           precio: Number(libro.precio),
           estado_libro: libro.estado_libro,
           vendedor_id: libro.vendedor_id,
